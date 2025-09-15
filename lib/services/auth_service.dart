@@ -1,27 +1,27 @@
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:logger/logger.dart';
+import '../config/api_endpoints.dart';
+import 'http_client.dart';
+import 'token_service.dart';
 
 class AuthService {
-  final Dio _dio = Dio();
-  final String _baseUrl =
-      'https://web-production-433dd.up.railway.app/api/auth/login';
+  final HttpClient _httpClient = HttpClient();
   final Logger _logger = Logger();
+  final TokenService _tokenService = TokenService();
 
   Future<Map<String, dynamic>> login(String rm, String password) async {
     try {
       print('Payload: $rm, $password');
-      final response = await _dio.post(
-        'https://web-production-433dd.up.railway.app/api/auth/login',
-        data: {
-          'medical_record_number': rm,
-          'password': password,
-        },
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
+      final response = await _httpClient.requestWithRetry(
+        () => _httpClient.dio.post(
+          ApiEndpoints.login, // Menggunakan endpoint yang sudah didefinisikan
+          data: {
+            'medical_record_number': rm,
+            'password': password,
           },
         ),
+        endpoint: 'Login', // Untuk logging yang lebih jelas
       );
 
       print('Response: ${response.data}');
@@ -32,12 +32,20 @@ class AuthService {
 
         if (success) {
           final accessToken = response.data['data']?['access_token'];
+          final refreshToken = response.data['data']?['refresh_token'];
 
           if (accessToken != null) {
+            // Gunakan TokenService untuk menyimpan token
+            await _tokenService.saveTokens(
+              accessToken: accessToken,
+              refreshToken: refreshToken,
+            );
+
+            // Backward compatibility - simpan juga di 'token' key
             SharedPreferences prefs = await SharedPreferences.getInstance();
             await prefs.setString('token', accessToken);
 
-            _logger.i('Login successful, token saved.');
+            _logger.i('Login successful, tokens saved.');
             return {'success': true, 'data': accessToken};
           } else {
             _logger.e('Access token is null');
@@ -58,12 +66,23 @@ class AuthService {
   }
 
   Future<void> logout() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.remove('token');
-    _logger.i('Logout successful, token removed.');
+    try {
+      // Logout dari server dan clear tokens
+      await _tokenService.logoutFromServer();
+
+      _logger.i('Logout successful');
+    } catch (e) {
+      _logger.e('Logout error: $e');
+      throw Exception('Logout failed: $e');
+    }
   }
 
   Future<String?> getAuthToken() async {
+    // Coba ambil access token baru dulu, kalau tidak ada ambil token lama
+    String? token = await _tokenService.getAccessToken();
+    if (token != null) return token;
+
+    // Fallback ke token lama untuk backward compatibility
     SharedPreferences prefs = await SharedPreferences.getInstance();
     return prefs.getString('token');
   }
@@ -77,15 +96,8 @@ class AuthService {
     }
 
     try {
-      final response = await _dio.get(
-        'https://web-production-433dd.up.railway.app/api/patient',
-        // 'https://web-production-433dd.up.railway.app/api/auth/login',
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Content-Type': 'application/json',
-          },
-        ),
+      final response = await _httpClient.requestWithRetry(
+        () => _httpClient.dio.get('/patient'),
       );
 
       if (response.statusCode == 200 &&

@@ -11,6 +11,7 @@ import '../../../../utils/responsive.dart';
 import 'detail_doctor.dart';
 import 'package:pgcard/services/patient_service.dart';
 import 'package:pgcard/models/patients/patient_model.dart';
+import 'package:pgcard/services/health_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -21,9 +22,34 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late Responsive responsive;
-  Future<Patient?> _getPatientData() async {
-    PatientService patientService = PatientService();
-    return await patientService.getPatientData();
+  final HealthService _healthService = HealthService();
+
+  Future<Patient?> _getPatientDataWithRetry() async {
+    try {
+      // Check server status first for better UX
+      final status = await _healthService.checkServerStatus();
+      if (status == ServerStatus.coldStart) {
+        // Show cold start message to user
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content:
+                  Text('Server sedang warming up, mohon tunggu sebentar...'),
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+
+        // Wait for server to be ready
+        await _healthService.waitForServerReady();
+      }
+
+      PatientService patientService = PatientService();
+      return await patientService.getPatientData();
+    } catch (e) {
+      print('Error getting patient data: $e');
+      return null;
+    }
   }
 
   @override
@@ -63,7 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Column(
         children: [
           FutureBuilder<Patient?>(
-            future: _getPatientData(),
+            future: _getPatientDataWithRetry(),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return CustomHeader(
@@ -72,8 +98,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               } else if (snapshot.hasError) {
                 return CustomHeader(
-                  userName: 'Error fetching data',
-                  bottomChild: const CustomSearchBar(),
+                  userName: 'Error: ${snapshot.error}',
+                  bottomChild: Column(
+                    children: [
+                      const CustomSearchBar(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8.0),
+                        child: ElevatedButton(
+                          onPressed: () => setState(() {}), // Retry
+                          child: const Text('Retry Connection'),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               } else if (snapshot.hasData) {
                 final patient = snapshot.data!;
@@ -84,7 +121,18 @@ class _HomeScreenState extends State<HomeScreen> {
               } else {
                 return CustomHeader(
                   userName: 'No data found',
-                  bottomChild: const CustomSearchBar(),
+                  bottomChild: Column(
+                    children: [
+                      const CustomSearchBar(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8.0),
+                        child: ElevatedButton(
+                          onPressed: () => setState(() {}), // Retry
+                          child: const Text('Refresh Data'),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               }
             },

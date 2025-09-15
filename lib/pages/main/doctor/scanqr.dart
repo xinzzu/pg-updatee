@@ -5,8 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:pgcard/services/auth_service.dart';
 import 'package:pgcard/pages/onboarding.dart';
 import 'package:pgcard/pages/login/login.dart';
-import 'package:url_launcher/url_launcher.dart'; // Tambahkan import ini
-import 'package:permission_handler/permission_handler.dart';
+import 'package:pgcard/pages/patient_detail_screen.dart';
 
 class ScanQrScreen extends StatefulWidget {
   const ScanQrScreen({Key? key}) : super(key: key);
@@ -50,51 +49,71 @@ class _ScanQrScreenState extends State<ScanQrScreen>
     if (_isProcessing) return;
     setState(() {
       _isProcessing = true;
-      _showScanner = false; // scanner hilang, tampilan kembali ke awal
+      _showScanner = false;
     });
     await scannerController.stop();
 
-    // Tampilkan popup
-    final uri = Uri.tryParse(qrData);
-    if (uri != null && (uri.isScheme('http') || uri.isScheme('https'))) {
+    // Parse QR data to extract patient ID
+    try {
+      final uri = Uri.tryParse(qrData);
+      String? patientId;
+
+      if (uri != null && (uri.isScheme('http') || uri.isScheme('https'))) {
+        // Extract patient ID from URL
+        final pathSegments = uri.pathSegments;
+        if (pathSegments.isNotEmpty) {
+          patientId = pathSegments.last;
+        }
+      } else {
+        // Assume QR data is patient ID directly
+        patientId = qrData.trim();
+      }
+
+      if (patientId != null && patientId.isNotEmpty) {
+        // Navigate to patient detail screen
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => PatientDetailScreen(
+              patientId: patientId!,
+              qrData: qrData,
+            ),
+          ),
+        );
+      } else {
+        // Show error dialog for invalid QR data
+        await showDialog(
+          context: context,
+          builder: (BuildContext context) {
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              title: const Text('Invalid QR Code'),
+              content:
+                  const Text('QR Code does not contain valid patient data.'),
+              actions: <Widget>[
+                TextButton(
+                  child: const Text('OK'),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                  },
+                ),
+              ],
+            );
+          },
+        );
+      }
+    } catch (e) {
+      // Show error dialog for any parsing errors
       await showDialog(
         context: context,
         builder: (BuildContext context) {
           return AlertDialog(
             backgroundColor: Colors.white,
-            title: const Text('Buka Link Pasien?'),
-            content: Text(qrData, style: const TextStyle(color: Colors.blue)),
+            title: const Text('Error'),
+            content: Text('Failed to process QR data: ${e.toString()}'),
             actions: <Widget>[
               TextButton(
-                child: const Text('Batal'),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
-              ),
-              TextButton(
-                child: const Text('Kunjungi'),
-                onPressed: () async {
-                  Navigator.of(context).pop();
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                },
-              ),
-            ],
-          );
-        },
-      );
-    } else {
-      await showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          return AlertDialog(
-            backgroundColor: Colors.white,
-            title: const Text('Data Pasien Ditemukan'),
-            content: Text('$qrData'),
-            actions: <Widget>[
-              TextButton(
-                child: const Text('Tutup'),
+                child: const Text('OK'),
                 onPressed: () {
                   Navigator.of(context).pop();
                 },
@@ -105,7 +124,7 @@ class _ScanQrScreenState extends State<ScanQrScreen>
       );
     }
 
-    // Reset flag agar bisa scan lagi jika user menekan tombol scan
+    // Reset flag
     _isProcessing = false;
   }
 
@@ -147,18 +166,6 @@ class _ScanQrScreenState extends State<ScanQrScreen>
       context,
       MaterialPageRoute(builder: (context) => const RiwayatScreen()),
     );
-  }
-
-  Future<void> _startScanner() async {
-    var status = await Permission.camera.request();
-    if (status.isGranted) {
-      scannerController.start();
-      setState(() {
-        _showScanner = true;
-      });
-    } else {
-      // Tampilkan pesan error
-    }
   }
 
   @override

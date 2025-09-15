@@ -14,11 +14,35 @@ import 'package:pgcard/utils/app_style.dart';
 import 'package:pgcard/providers/doctor_provider.dart';
 import 'package:pgcard/services/auth_service.dart';
 import 'package:pgcard/providers/medical_record_provider.dart';
+import 'package:pgcard/utils/auth_guard.dart';
+import 'package:pgcard/config/app_config.dart';
+import 'package:pgcard/services/http_client.dart';
+import 'package:pgcard/services/token_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // PERUBAHAN DI SINI: Validasi token sebelum menentukan initialRoute
+  // PERUBAHAN DI SINI: Initialize App Configuration terlebih dahulu
+  try {
+    // Initialize configuration - bisa dari environment tertentu
+    // await AppConfig.initialize(environment: 'development'); // untuk development
+    // await AppConfig.initialize(environment: 'production');  // untuk production
+    await AppConfig.initialize(); // menggunakan .env default
+
+    // Initialize HttpClient setelah config siap
+    await HttpClient().initialize();
+
+    // Initialize TokenService setelah config siap
+    await TokenService().initialize();
+
+    print(
+        '✅ App configuration, HTTP client, and Token service initialized successfully');
+  } catch (e) {
+    print('❌ Failed to initialize app configuration: $e');
+    // App masih bisa berjalan dengan fallback configuration
+  }
+
+  // PERUBAHAN DI SINI: Validasi token setelah configuration ready
   AuthService authService = AuthService();
   bool isAuthenticated =
       await authService.validateToken(); // Coba validasi token
@@ -30,17 +54,6 @@ void main() async {
     initialRoute = '/onboarding'; // Jika token tidak valid, ke onboarding/login
   }
   runApp(MyApp(initialRoute: initialRoute));
-  // WidgetsFlutterBinding.ensureInitialized();
-
-  // Komentar sementara untuk melewati validasi token
-  // AuthService authService = AuthService();
-  // bool isAuthenticated = await authService.validateToken();
-
-  // String initialRoute;
-  // // Langsung arahkan ke halaman ScanQrScreen
-  // initialRoute = '/scan_qr';
-
-  // runApp(MyApp(initialRoute: initialRoute));
 }
 
 class MyApp extends StatelessWidget {
@@ -66,6 +79,7 @@ class MyApp extends StatelessWidget {
           colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
           useMaterial3: true,
         ),
+        navigatorKey: AuthGuard.navigatorKey ??= GlobalKey<NavigatorState>(),
         initialRoute: initialRoute,
         routes: {
           '/login': (context) => const LoginScreen(),

@@ -29,18 +29,14 @@ class _PatientCardScreenState extends State<PatientCardScreen> {
         .fetchPatientData();
   }
 
-//   String _generateQrData(MedicalRecord medicalRecord) {
-//     return '''
-// TB: ${medicalRecord.height} cm
-// BB: ${medicalRecord.weight} kg
-// BMI: ${medicalRecord.bmi}
-// Gen IRS1 RS1801278: ${medicalRecord.irs1Rs1801278 ?? 'Tidak tersedia'}
-// ''';
-//   }
   String _generateQrData(MedicalRecord medicalRecord) {
-    return '''
-${medicalRecord.patientPgLink ?? 'Tidak tersedia'}
-''';
+    // Gunakan patientPgLink dari medical record response
+    if (medicalRecord.patientPgLink != null &&
+        medicalRecord.patientPgLink!.isNotEmpty) {
+      return medicalRecord.patientPgLink!;
+    } else {
+      return 'QR tidak tersedia - silakan refresh';
+    }
   }
 
   @override

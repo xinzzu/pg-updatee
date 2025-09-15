@@ -1,30 +1,16 @@
 import 'package:dio/dio.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:logger/logger.dart';
 import '../models/doctor/doctor_model.dart';
+import 'http_client.dart';
 
 class DoctorService {
-  final Dio _dio = Dio();
+  final HttpClient _httpClient = HttpClient();
   final Logger _logger = Logger();
 
   Future<List<Doctor>> fetchDoctors() async {
     try {
-      SharedPreferences prefs = await SharedPreferences.getInstance();
-      String? token = prefs.getString('token');
-
-      if (token == null) {
-        _logger.e('No token found.');
-        throw Exception('Token tidak ditemukan. Harap login ulang.');
-      }
-
-      final response = await _dio.get(
-        'https://web-production-433dd.up.railway.app/api/doctors',
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Content-Type': 'application/json',
-          },
-        ),
+      final response = await _httpClient.requestWithRetry(
+        () => _httpClient.dio.get('/doctors'),
       );
 
       if (response.statusCode == 200) {
